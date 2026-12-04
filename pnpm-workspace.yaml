@@ -1,0 +1,3 @@
+minimumReleaseAgeExclude:
+  - '@me2em/pact@1.0.0-rc.5'
+  - '@me2em/core@1.0.0-rc.10'
