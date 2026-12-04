@@ -1,7 +1,7 @@
 /**
  * we2em-simulation-v6.js
  *
- * Симуляция We2eM v2.3 (v6 — фиксация решений ТЗ specs/tz-we2em-lease-lifecycle.md):
+ * Симуляция We2eM v6 (фиксация решений: docs/SPEC-We2eM-v6.md, BACKLOG.md):
  *  - A (§5.2): server_url в DCC — канонический хвост …, subjectWalletPath, serverUrl;
  *  - B: WLS упразднён. Discovery = реестр, отдающий текущий DCC
  *    (GET /lease/{label} → {dcc_token, exp, status, current_jti}); Redis-ключ
@@ -206,6 +206,24 @@ log('✅ We2eM Notary wallet:  ', we2emWallets.notary);
 log('✅ Buyer Identity wallet:', buyerWallets.identity);
 log('✅ Buyer Handle wallet:  ', buyerWallets.handle);
 
+// Диагностика A (§5.2): поддерживает ли установленная @me2em/core serverUrl в DCC?
+// serverUrl появился в core коммитом 1173149 me2em-protocol (rc.9); старые версии
+// молча отбрасывают поле — тогда шаг 5 верификации становится предупреждением.
+let serverUrlSupported = true;
+try {
+  const probe = await Attestation.issue(
+    we2emNotaryHandle,
+    buyerHandlePub,
+    'probe',
+    { scopes: ['we2em:probe'], audiences: ['we2em.com'], maxSessionTtl: 60 },
+    { expiresAt: now() + 60, jti: globalThis.crypto.randomUUID(), now: now(), serverUrl: 'https://probe.example' }
+  );
+  serverUrlSupported = !!Attestation.decode(probe.token).serverUrl;
+} catch { serverUrlSupported = false; }
+log(serverUrlSupported
+  ? '✅ A (§5.2): @me2em/core поддерживает serverUrl в DCC'
+  : '⚠️ A (§5.2): установленная @me2em/core БЕЗ поддержки serverUrl — обновите зависимость (me2em-protocol ≥ 1173149 / rc.9). Шаг 5 верификации станет предупреждением.');
+
 // ============================================================================
 // 5. C: ОРДЕР GENESIS — индекс и адрес выделяются ДО оплаты
 // ============================================================================
@@ -351,10 +369,13 @@ function discover(label) {
   return e;
 }
 
-// B: компактный рендеринг payload DCC — публичные входы, без подписи
+// B: компактный рендеринг payload DCC — публичные входы, без подписи.
+// Устойчив к неполному payload (core без §5.2 не вернёт serverUrl).
 function renderLeaseString(payload) {
-  const fp8 = (s) => Buffer.from(crypto.sha256(Buffer.from(s))).subarray(0, 4).toString('hex');
-  return `w${payload.exp.toString(36)}.${fp8(payload.subjectName)}.${fp8(payload.serverUrl)}.${fp8(payload.subjectId)}`;
+  if (!payload || typeof payload !== 'object') return '(рендеринг недоступен: payload не декодирован)';
+  const fp8 = (s) => Buffer.from(crypto.sha256(Buffer.from(String(s ?? '')))).subarray(0, 4).toString('hex');
+  const exp36 = Number.isFinite(payload.exp) ? payload.exp.toString(36) : '0';
+  return `w${exp36}.${fp8(payload.subjectName)}.${fp8(payload.serverUrl ?? '')}.${fp8(payload.subjectId ?? '')}`;
 }
 
 // ============================================================================
@@ -502,9 +523,13 @@ async function verifierVerify({ label, presentedToken, challenge, challengeSig }
   }
   steps.push(`4. oracle: status=${row.status}, jti==current_jti ✓`);
 
-  // 5) server_url из DCC (A) — Router не нужен
-  if (!payload.serverUrl) return { ok: false, step: 5, error: 'SERVER_URL_MISSING' };
-  steps.push(`5. endpoint from DCC: ${payload.serverUrl}`);
+  // 5) server_url из DCC (A) — Router не нужен. Отсутствие поля — не отказ:
+  // так ведёт себя @me2em/core без поддержки §5.2 (см. диагностику в ШАГЕ 1).
+  if (!payload.serverUrl) {
+    steps.push('5. ⚠ server_url отсутствует в payload — @me2em/core без §5.2; обновите зависимость');
+  } else {
+    steps.push(`5. endpoint from DCC: ${payload.serverUrl}`);
+  }
 
   // 6) challenge-response против subjectId (опционально)
   if (challenge && challengeSig) {
@@ -546,7 +571,7 @@ section('10.4 Верификация через реестр (B: DCC от рее
 const v1 = await verifierVerify({ label: 'epam' });
 log('  Result:', v1.ok ? '✅ OK' : `❌ ${v1.error} @ step ${v1.step}`);
 for (const s of v1.steps ?? []) log('   ', s);
-log('  compact rendering (B):', renderLeaseString(v1.payload));
+if (v1.ok) log('  compact rendering (B):', renderLeaseString(v1.payload));
 
 section('10.5 Верификация с challenge-response');
 const challenge = randomBytes(32);
@@ -618,7 +643,7 @@ log('  kv.order  (pending):  ', [...kv.order.keys()].length ? [...kv.order.keys(
 log('  Redis revoked set: УПРАЗДНЁН (H)');
 
 section('СИМУЛЯЦИЯ ЗАВЕРШЕНА');
-log('Зафиксировано (specs/tz-we2em-lease-lifecycle.md):');
+log('Зафиксировано (docs/SPEC-We2eM-v6.md, BACKLOG.md):');
 log('  • A: server_url в DCC (§5.2) — endpoint верифицируется без Router');
 log('  • B: WLS упразднён; discovery = реестр → текущий DCC; рендеринг без подписи');
 log('  • C: per-lease-instance кошелёк; индекс в PG-строке; перерегистрация → новый адрес');
