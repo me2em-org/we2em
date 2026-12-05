@@ -186,27 +186,22 @@ importers:
   .:
     dependencies:
       '@me2em/core':
-        specifier: file:vendor/me2em-core-1.0.0-rc.11.tgz
-        version: file:vendor/me2em-core-1.0.0-rc.11.tgz
+        specifier: 1.0.0-rc.11
+        version: 1.0.0-rc.11
       '@me2em/crypto':
         specifier: 1.1.0-rc.2
         version: 1.1.0-rc.2
       '@me2em/pact':
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@me2em/core@file:vendor/me2em-core-1.0.0-rc.11.tgz)(@me2em/crypto@1.1.0-rc.2)
+        version: 1.0.0-rc.5(@me2em/core@1.0.0-rc.11)(@me2em/crypto@1.1.0-rc.2)
       '@me2em/solana':
         specifier: 1.1.0-rc.1
-        version: 1.1.0-rc.1(@me2em/core@file:vendor/me2em-core-1.0.0-rc.11.tgz)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)
+        version: 1.1.0-rc.1(@me2em/core@1.0.0-rc.11)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)
 
 packages:
 
-  '@me2em/core@1.0.0-rc.10':
-    resolution: {integrity: sha512-FSb/GGYLGLX5iUuEumJK+4blKtqvwl8q4kYp523RJh7rqclgBoqJFLpbFp6oWp7Z40qE8gohToyz66tIu/m2tw==}
-    engines: {node: '>=22.6.0'}
-
-  '@me2em/core@file:vendor/me2em-core-1.0.0-rc.11.tgz':
-    resolution: {integrity: sha512-+PrtqiN7lmxxdzyOOmQhLwh7qNaEHIRdwAbwEpBWejVFwqX6sGXf8XNFB94aW9219CQpy+EaL2triyhSPyv0pg==, tarball: file:vendor/me2em-core-1.0.0-rc.11.tgz}
-    version: 1.0.0-rc.11
+  '@me2em/core@1.0.0-rc.11':
+    resolution: {integrity: sha512-wQL5MPDow7uc6L8UHvqyUJbCjrgJb94ewWXdr8aWcvji/IJgQZTMQnJm4IRt8YXa3NZmvjizVCTXo8uFAVQWhQ==}
     engines: {node: '>=22.6.0'}
 
   '@me2em/crypto@1.1.0-rc.2':
@@ -215,7 +210,6 @@ packages:
 
   '@me2em/pact@1.0.0-rc.5':
     resolution: {integrity: sha512-o3C7mmz2C4b679LZUlEJzwVwpCt9UON3JAgR1dzvoqBxrxB4a/h547qEPRlqJU+AvJqEURfywo8Vl1wHJo7oTQ==}
-    version: 1.0.0-rc.5
     engines: {node: '>=22.6.0'}
     peerDependencies:
       '@me2em/core': '>=1.0.0-rc.9 <2.0.0-0'
@@ -226,7 +220,6 @@ packages:
 
   '@me2em/solana@1.1.0-rc.1':
     resolution: {integrity: sha512-1i7gnCCfNCUcXOBAeBtmBBCidek46U9jzuDJNYi0A7aC7sulvUDtOHFjMwBBQRmFf1oM168BlQXvfg/qgxrjNA==}
-    version: 1.1.0-rc.1
     engines: {node: '>=22.6.0'}
     peerDependencies:
       '@me2em/core': '>=1.0.0-rc.8 <2.0.0-0'
@@ -860,15 +853,7 @@ packages:
 
 snapshots:
 
-  '@me2em/core@1.0.0-rc.10':
-    dependencies:
-      '@noble/curves': 1.9.7
-      '@noble/ed25519': 3.2.0
-      '@noble/hashes': 2.4.0
-      '@scure/base': 2.4.0
-      '@scure/bip39': 1.6.0
-
-  '@me2em/core@file:vendor/me2em-core-1.0.0-rc.11.tgz':
+  '@me2em/core@1.0.0-rc.11':
     dependencies:
       '@noble/curves': 1.9.7
       '@noble/ed25519': 3.2.0
@@ -878,22 +863,22 @@ snapshots:
 
   '@me2em/crypto@1.1.0-rc.2':
     dependencies:
-      '@me2em/core': 1.0.0-rc.10
+      '@me2em/core': 1.0.0-rc.11
       '@noble/curves': 1.9.7
       '@noble/hashes': 1.8.0
       '@scure/base': 2.4.0
       '@scure/bip39': 1.6.0
       hash-wasm: 4.13.0
 
-  '@me2em/pact@1.0.0-rc.5(@me2em/core@file:vendor/me2em-core-1.0.0-rc.11.tgz)(@me2em/crypto@1.1.0-rc.2)':
+  '@me2em/pact@1.0.0-rc.5(@me2em/core@1.0.0-rc.11)(@me2em/crypto@1.1.0-rc.2)':
     dependencies:
-      '@me2em/core': file:vendor/me2em-core-1.0.0-rc.11.tgz
+      '@me2em/core': 1.0.0-rc.11
     optionalDependencies:
       '@me2em/crypto': 1.1.0-rc.2
 
-  '@me2em/solana@1.1.0-rc.1(@me2em/core@file:vendor/me2em-core-1.0.0-rc.11.tgz)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)':
+  '@me2em/solana@1.1.0-rc.1(@me2em/core@1.0.0-rc.11)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)':
     dependencies:
-      '@me2em/core': file:vendor/me2em-core-1.0.0-rc.11.tgz
+      '@me2em/core': 1.0.0-rc.11
       '@me2em/crypto': 1.1.0-rc.2
       '@noble/curves': 1.9.7
       '@scure/base': 2.4.0

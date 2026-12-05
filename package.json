@@ -19,7 +19,7 @@
   "packageManager": "pnpm@12.25.1",
   "type": "module",
   "dependencies": {
-    "@me2em/core": "file:vendor/me2em-core-1.0.0-rc.11.tgz",
+    "@me2em/core": "1.0.0-rc.11",
     "@me2em/crypto": "1.1.0-rc.2",
     "@me2em/pact": "1.0.0-rc.5",
     "@me2em/solana": "1.1.0-rc.1"
