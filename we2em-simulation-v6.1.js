@@ -259,7 +259,21 @@ try {
 } catch { rc11Supported = false; }
 log(rc11Supported
   ? '✅ rc.11: @me2em/core несёт serviceEndpoint (§5.2) + issuer (§5.3) в DCC'
-  : '⚠️ rc.11: @me2em/core БЕЗ поддержки §5.2/§5.3 — обновите зависимость (npm @me2em/core@1.0.0-rc.11). Шаг 5 верификации станет предупреждением.');
+  : '❌ rc.11: @me2em/core БЕЗ поддержки §5.2/§5.3 (rc.10 и старше молча отбрасывают поля)');
+if (!rc11Supported) {
+  // v6.1 построена на полях rc.11: расписка резервации несёт issuer (§5.3),
+  // DCC — serviceEndpoint+issuer. На rc.10 они молча теряются — вплоть до
+  // TypeError по ходу сценария. Fail-fast вместо кривого падения.
+  section('СТОП: v6.1 требует @me2em/core ≥ 1.0.0-rc.11');
+  log('  Обновите зависимость и повторите:');
+  log('    pnpm install');
+  log('  Если pnpm-политика minimumReleaseAge режет свежий rc.11 (на машинах владельца — 24h):');
+  log('    · в репо есть minimumReleaseAgeExclude в pnpm-workspace.yaml — сначала сделайте git pull;');
+  log('    · разовый обход без правок: pnpm install --config.minimum-release-age=0');
+  log('      (проверено на pnpm 12.25.1: селектор "@me2em/core@1.0.0-rc.10 || 1.0.0-rc.11" и точный — оба работают);');
+  log('    · или дождитесь созревания пакета: rc.11 опубликован 2026-12-04T22:51Z (+24h → 2026-12-05T22:51Z).');
+  process.exit(1);
+}
 
 // ============================================================================
 // 5. C+I: ОРДЕР = РЕЗЕРВАЦИЯ — индекс и адрес выделяются ДО оплаты,
@@ -656,7 +670,7 @@ const orderA = await createOrder('acme', buyerHandlePubId, 1000);
 if (!orderA.ok) { log('  ❌', orderA.error); process.exit(1); }
 const resA = Attestation.decode(orderA.reservationToken);
 log(`    резервация: строка epoch=0 status=reserved jti=${orderA.order.orderJti.slice(0, 8)}… deadline=+${Math.round(ORDER_TTL_SEC / 86400)}d`);
-log(`    расписка:   jti=${resA.jti.slice(0, 8)}… (совпадает с row.currentJti) issuer=${resA.issuer.slice(0, 18)}…`);
+log(`    расписка:   jti=${resA.jti.slice(0, 8)}… (совпадает с row.currentJti) issuer=${resA.issuer?.slice(0, 18) ?? 'ОТСУТСТВУЕТ (core < rc.11!)'}…`);
 log(`    scopes: [${resA.grant.scopes.join(', ')}]`);
 log('  · Покупатель B (gamma) пытается зарезервировать ТОТ ЖЕ лейбл:');
 const orderB = await createOrder('acme', buyer2HandlePubId, 1000);
@@ -695,7 +709,7 @@ const gen1 = await facilitatorOnPayment({ address: order1.order.address, amount:
 if (!gen1.ok) { log('  ❌ genesis failed:', gen1.error); process.exit(1); }
 const dcc1 = Attestation.decode(gen1.dccToken);
 log(`  ✅ GENESIS: dcc jti=${dcc1.jti.slice(0, 8)}… voucher jti=${Attestation.decode(gen1.voucherToken).jti.slice(0, 8)}…`);
-log(`  DCC payload tail: […, ${Object.keys(dcc1).slice(-2).join(', ')}] (§5.2+§5.3); endpoint=${dcc1.serviceEndpoint}`);
+log(`  DCC payload tail: […, ${Object.keys(dcc1).slice(-2).join(', ')}] (§5.2+§5.3); endpoint=${dcc1.serviceEndpoint ?? 'ОТСУТСТВУЕТ (core < rc.11!)'}`);
 log(`  discovery: we2em:lease:epam → {exp, status, current_jti} (TTL ≤ exp)`);
 
 section('10.6 Верификация через реестр (B: DCC от реестра, не от покупателя)');
