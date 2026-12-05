@@ -1,6 +1,6 @@
 # BACKLOG — We2eM
 
-Трекер принятых решений и открытых вопросов. Спека: `docs/SPEC-We2eM-v6.md`; демонстрация решений — `we2em-simulation-v6.js` (корень репозитория, все флоу зелёные).
+Трекер принятых решений и открытых вопросов. Спека: `docs/SPEC-We2eM-v6.md`; демонстрация решений — `we2em-simulation-v6.1.js` (корень репозитория, все флоу зелёные).
 
 ## Принятые решения (сессии владельца, зафиксированы 2026-12-04)
 
@@ -12,6 +12,8 @@
 | E/F | Renew Voucher + авто-выпуск | Второй узкий DCC: scopes `['we2em:domain:renew', 'we2em:renew:term={n}', 'we2em:renew:price={p}']`, audiences `['we2em.facilitator']`, `exp = exp лизинга + grace 30d`, отдельный jti, `subjectWallet` = адрес лизинга. Покупатель платит сумму ваучера → facilitator: реверс-lookup → валидация (подпись; `jti === current_voucher_jti` — один ваучер в полёте; exp; сумма) → **авто-выпуск** пары DCC+ваучер (term+1, epoch+1, ротация leaseKey) | §3.2, §7.2, D49/D50 |
 | G | labelHashes убраны | Buyer-specific PRF-множество не защищало ничего (label — ключ строки); hash-only сломал бы RENEW/EXIT. Анти-энумерация = rate limits; наружу только `available/taken`, причина (reserved/auction/taken) — во внутренних интерфейсах | §9, D51 |
 | H | Строка лизинга = оракул отзыва | Токен валиден ⇔ `status === 'active'` ∧ `dcc.jti === row.current_jti` (ваучер — `current_voucher_jti`). `redis.revoked` (SADD) упразднён: RENEW/EXIT/DISSOLVE/EXPIRED/смена владельца отвергают старые токены сдвигом `current_*`. Один сетевой запрос обслуживает discovery + revocation | §6, §8, D52 |
+| rc.11 | Поля протокола переименованы (me2em-protocol `fb7cff4`, PR #103) | `serverUrl` → `serviceEndpoint` (§5.2, словарь DID Core), `issuerId` → `issuer` (§5.3, словарь JWT/VC); в DCC поле `issuer = we2em.com@{rootFingerprint}` заменило scope-соглашение `we2em:issuer=…` (байт-нейтрально). В `issue()` добавлен aggregate-лимит 2048 до подписи. В симе — `vendor/me2em-core-1.0.0-rc.11.tgz` (npm-публикация ещё не выполнена) | §3.1, changelog |
+| I | Резервация label (v6.1) | Ордер = резервация: строка source of truth (epoch 0, `status='reserved'`, `currentJti=orderJti`, `exp` = дедлайн оплаты) + расписка-аттестация (jti=orderJti, issuer §5.3) покупателю. Оплата fail-closed против строки (status/exp/jti — idempotency платежа ротацией); GENESIS **повышает** резервацию reserved→active (jti orderJti→jti DCC, epoch 0→1) — не создаёт строку. Протухшая резервация → `RESERVATION_EXPIRED` + refund, джоба удаляет строку (лейбл в пул). Окно двойной продажи (7 суток) закрыто. **jti-запреты списками отклонены** — регресс к упразднённому H-списку; приоритет — `createdAt`, не UUID | §7.0-схема, §7.1, §7.3, D53 |
 
 ## Открытые вопросы
 
@@ -22,9 +24,10 @@
 
 ## В работе / следующие шаги
 
-- [ ] **Релиз `@me2em/core` с §5.2** (npm): текущий `core@1.0.0-rc.10` в registry опубликован **до** коммита `1173149` и не содержит `serverUrl` — после релиза (например rc.11) бампнуть версию в `package.json` здесь; шаг 5 верификации в симе поднимется автоматически (проба при старте определяет поддержку).
-- [ ] Пересобрать полную REST-поверхность (v3 §4) под discovery-контракт v6 (§5 спеки).
+- [ ] **Публикация `@me2em/core@1.0.0-rc.11` в npm** (ручной шаг владельца, RELEASE.md): rc.11 готов в me2em-protocol (PR #103: `serviceEndpoint`/`issuer` + issue-time payload bound), в этом репо стоит через `vendor/me2em-core-1.0.0-rc.11.tgz`; после публикации заменить file-зависимость на registry-версию.
+- [ ] Пересобрать полную REST-поверхность (v3 §4) под discovery-контракт v6 (§5 спеки) + `POST /v1/orders` → резервационный контракт v6.1 (§7.1).
 - [ ] Решить открытые вопросы 1–3 (№1 — блокер RENEW).
 - [ ] me2em-protocol: коммит `e3347df` (ТЗ по лизингу) удалён из origin/develop force-push'ем до `1173149` (2026-12-04); контент перенесён сюда (BACKLOG + SPEC-v6, Приложения A–C).
 - [x] Спека v2.1/v3 заменена на `docs/SPEC-We2eM-v6.md` (наследование — Приложение C).
 - [x] `we2em-simulation-v6.js`: фикс `SERVER_URL_MISSING`/краша `renderLeaseString` — guard payload'а, шаг 5 без hard-fail, диагностика поддержки `serverUrl` в core при старте.
+- [x] **v6.1 (решение I)**: резервационная машина (строка epoch 0 + расписка §5.3 + fail-closed оплата + promote ротацией + expiry→пул), сценарий двух покупателей, core rc.11 (`serviceEndpoint`/`issuer` в DCC, issuer-scope удалён). Спека: changelog, §3.1, §7, D53.

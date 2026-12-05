@@ -14,6 +14,8 @@
 | E/F | **Renew Voucher + авто-выпуск** | ручной цикл RENEW через Registrar | второй узкий DCC (vaucher) + оплата → facilitator **автоматически** выпускает пару DCC+ваучер; ротация jti и epoch leaseKey |
 | G | **labelHashes убраны** | buyer-специфичное PRF-множество (hash-only реестр) | анти-энумерация = rate limits; наружу только `available/taken` |
 | H | **Строка лизинга = оракул отзыва** | `redis.revoked` (SADD jti) | токен валиден ⇔ `status === 'active'` ∧ `dcc.jti === row.current_jti`; SADD-структура упразднена; один сетевой запрос обслуживает discovery + revocation |
+| rc.11 | **Поля протокола переименованы** (me2em-protocol `fb7cff4`) | `serverUrl`/`issuerId`; issuer-якорь — scope-соглашение `we2em:issuer=…` (D8) | `serviceEndpoint` (§5.2) и `issuer` (§5.3) — протокольный словарь (DID Core / JWT-VC); DCC несёт поле `issuer` вместо scope; замена байт-нейтральна (−69 B scope +67 B issuer). В симе — vendor-tarball rc.11 до публикации npm |
+| I | **Резервация label (v6.1)** | окно ордер→оплата (7 суток) не помечало лейбл — двойная продажа; платежи не валидировались против состояния лейбла | резервация = строка source of truth (epoch 0, `status='reserved'`, `currentJti=orderJti`) + расписка-аттестация (jti=orderJti, issuer §5.3); оплата fail-closed против строки (status/exp/jti); GENESIS повышает reserved→active ротацией jti; expiry → refund + лейбл в пул; jti-запреты списками отклонены (регресс к упразднённому H-списку) |
 
 ## 1. Введение и границы продукта
 
@@ -51,11 +53,12 @@ We2eM — нотариальный реестр доменов экосисте�
 Стандартная `Attestation` из `@me2em/core` (D2), эмитент — Notary Handle, субъект — покупатель:
 
 - `subjectName` = label; `subjectId` = base64url(`buyerHandlePub`) (D5);
-- scopes: `we2em:domain={label}`, `we2em:issuer=we2em.com@{rootFingerprint}` (D8), `we2em:domain:control`, `we2em:domain:renew`, `we2em:domain:exit`;
+- scopes: `we2em:domain={label}`, `we2em:domain:control`, `we2em:domain:renew`, `we2em:domain:exit`;
 - audiences: `['we2em.com']`; `subNamePatterns: ['*']` (D22); `maxSessionTtl: 3600` (D23);
 - `jti` — UUID, идентичность токена (D6); `exp` = конец текущего терма;
 - **кошелёк (§5.1 core)**: `subjectWallet` = платёжный адрес лизинга, `subjectWalletChain` = `solana:mainnet-beta`, `subjectWalletPath` = полный derivation path (Mode-1 верификатор пере-выводит адрес);
-- **`serverUrl` (§5.2 core, решение A)**: канонический хвост canonical payload — добавлен последним, не ломает существующие сериализации.
+- **`serviceEndpoint` (§5.2 core, решение A, rc.11)**: канонический хвост canonical payload — добавлен последним, не ломает существующие сериализации;
+- **`issuer` (§5.3 core, rc.11)**: `we2em.com@{rootFingerprint}` — протокольное поле вместо scope-соглашения D8; любой Me2eM-verifier читает trust anchor без знания конвенций We2eM.
 
 ### 3.2. Renew Voucher (E/F)
 
@@ -118,22 +121,25 @@ w{exp_base36}.{fp8(label)}.{fp8(serverUrl)}.{fp8(subjectId)},  fp8(x) = hex(sha2
 ## 7. Жизненный цикл (State Machine)
 
 ```text
-   (none) ──GENESIS (ордер → оплата)──▶ ACTIVE (jti, epoch=1)
-     ▲                                    │  │
-     │                                    │  ├─RENEW (ваучер+оплата)──▶ ACTIVE (новые jti/voucher, epoch+1)
-     │ перерегистрация:                   │  │
-     │ НОВЫЙ wallet-индекс (C)            │  ├─exp<now (джоба)──▶ EXPIRED (grace: ваучер жив)
-     │                                    │  │                        │
-     │                                    │  ├─EXIT──▶ EXITED (cooldown 30d, D13) ──┐
-     │                                    │  └─DISSOLVE──▶ DISSOLVED (label в reserved, D14)
-     └────────────────────────────────────┴──────────────────────────────────────────┘
+   (none) ──createOrder (I: резервация epoch=0)──▶ RESERVED (jti=orderJti, deadline)
+     ▲                                               │ оплата (fail-closed: status/exp/jti)
+     │ expiryJob (дедлайн прошёл):                    ▼
+     │ строка удалена, лейбл в пул        GENESIS = promote: jti orderJti→dcc, epoch 0→1
+     ▲                                               │
+     │ перерегистрация:                       ACTIVE (jti, epoch=1)
+     │ НОВЫЙ wallet-индекс (C)                        │  │
+     │                                               │  ├─RENEW (ваучер+оплата)──▶ ACTIVE (новые jti/voucher, epoch+1)
+     │                                               │  ├─exp<now (джоба)──▶ EXPIRED (grace: ваучер жив)
+     │                                               │  ├─EXIT──▶ EXITED (cooldown 30d, D13) ──┐
+     │                                               │  └─DISSOLVE──▶ DISSOLVED (label в reserved, D14)
+     └───────────────────────────────────────────────┴──────────────────────────────────────────┘
 ```
 
 ### 7.1. GENESIS (order → оплата → выпуск)
 
-1. `POST /v1/orders`: `validateLabel` (нормализация NFKC→lowercase→trim, D4; грамматика 1–63; reserved; auction) → availability → выделение `walletIndex`/адреса → ордер в `we2em:order:<address>` с дедлайном 7 суток.
-2. Покупатель платит ровно `price` на адрес ордера.
-3. Facilitator: реверс-lookup ордера → сверка суммы → `domainSubHandle = notaryHandle.deriveSubHandle(label)` → bind wallet (secureWipe ключа ордера) → выпуск **DCC (§3.1) + Renew Voucher (§3.2)** → `leaseKey {epoch:1, revision:1}` → вставка PG-строки → `kv.addr`/`kv.lease` → ордер потреблён.
+1. `POST /v1/orders`: `validateLabel` (нормализация NFKC→lowercase→trim, D4; грамматика 1–63; reserved; auction) → availability (**I: `reserved`-строка занимает лейбл так же, как `active`** — двойная продажа невозможна; наружу по-прежнему только `taken`, G) → выделение `walletIndex`/адреса → **резервация**: строка PG (epoch 0, `currentJti = orderJti`, `exp = дедлайн`) + расписка-аттестация (jti=orderJti, issuer §5.3) + ордер в `we2em:order:<address>` с дедлайном 7 суток.
+2. Покупатель платит ровно `price` на адрес ордера (мемо платежа — `orderJti`).
+3. Facilitator: реверс-lookup ордера → сверка суммы → **валидация резервации против строки** (`status='reserved'` ∧ `exp ≥ now` ∧ `row.currentJti === order.orderJti` — idempotency платежа; иначе `RESERVATION_INVALID/EXPIRED/STALE` + `refundRequired`) → `domainSubHandle = notaryHandle.deriveSubHandle(label)` → bind wallet (secureWipe ключа ордера) → выпуск **DCC (§3.1) + Renew Voucher (§3.2)** → `leaseKey {epoch:1, revision:1}` → **повышение строки** reserved→active (currentJti ротируется orderJti→jti DCC, epoch 0→1, voucherTerm=2) → `kv.addr`/`kv.lease` → ордер потреблён. Расписка гасится той же ротацией — отдельный отзыв не нужен.
 
 ### 7.2. RENEW через Renew Voucher (E/F) — авто, без человека
 
@@ -147,6 +153,7 @@ w{exp_base36}.{fp8(label)}.{fp8(serverUrl)}.{fp8(subjectId)},  fp8(x) = hex(sha2
 
 - **EXIT**: подписанный запрос покупателя (D-данные v3 §6.2.3) → статус `exited`, кэш удалён; cooldown 30 дней (D13) → label снова доступен (перерегистрация = новый wallet-индекс).
 - **DISSOLVE**: админ (нарушение ToS) → статус `dissolved`; label в `reserved_labels` навсегда (D14).
+- **RESERVED-expiry (I)**: дедлайн оплаты прошёл без платежа → джоба удаляет строку резервации (epoch 0 истории не несёт) и чистит протухшие `we2em:order:*`; label возвращается в пул. Платёж, пришедший после дедлайна, facilitator отклоняет (`RESERVATION_EXPIRED`, `refundRequired`) — деньги не активируют протухшую резервацию.
 - **EXPIRY**: джоба сканирует `exp < now` → статус `expired`, кэш удалён; ваучер жив до конца grace (redemption-окно §3.2); после grace без продления label доступен для перерегистрации.
 
 ## 8. Верификация
@@ -248,6 +255,7 @@ w{exp_base36}.{fp8(label)}.{fp8(serverUrl)}.{fp8(subjectId)},  fp8(x) = hex(sha2
 | D50 | **F**: оплата по ваучеру → facilitator авто-выпускает пару DCC+ваучер; ротация jti/epoch | ✅ v6 | один ваучер в полёте |
 | D51 | **G**: labelHashes/pepper убраны; анти-энумерация = rate limits | ✅ v6 | |
 | D52 | **H**: строка лизинга = оракул отзыва; `redis.revoked` упразднён | ✅ v6 | один запрос = discovery + revocation |
+| D53 | **I**: резервация label = строка source of truth (epoch 0) + расписка-аттестация (jti=orderJti, issuer §5.3); GENESIS = promote reserved→active ротацией jti | ✅ v6.1 | оплата fail-closed против строки (status/exp/jti); окно двойной продажи закрыто; jti-запреты списками отклонены — регресс к упразднённому H-списку |
 
 ## Приложение C. Изменения относительно v3
 
